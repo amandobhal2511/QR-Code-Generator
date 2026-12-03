@@ -1,3 +1,11 @@
+const isLocal =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+
+const API_URL = isLocal
+    ? "http://localhost:8000"
+    : "https://qr-code-generator-backend-sepia.vercel.app";
+
 const input = document.getElementById("qrInput");
 
 const generateButton =
@@ -44,7 +52,7 @@ generateButton.addEventListener("click", async () => {
         // Send request to backend
 
         const response = await fetch(
-            "https://qr-code-generator-backend-sepia.vercel.app/generateQR",
+            `${API_URL}/generateQR`,
             {
 
                 method: "POST",
