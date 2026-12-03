@@ -7,166 +7,103 @@ const API_URL = isLocal
     : "https://qr-code-generator-backend-sepia.vercel.app";
 
 const input = document.getElementById("qrInput");
-
-const generateButton =
-    document.getElementById("generateButton");
-
-const qrContainer =
-    document.getElementById("qrContainer");
-
-const downloadButton =
-    document.getElementById("downloadButton");
-
-const errorMessage =
-    document.getElementById("errorMessage");
-
+const generateButton = document.getElementById("generateButton");
+const qrContainer = document.getElementById("qrContainer");
+const downloadButton = document.getElementById("downloadButton");
+const errorMessage = document.getElementById("errorMessage");
+const qrLoader = document.getElementById("qrLoader");
+const buttonSpinner = document.getElementById("buttonSpinner");
+const generateLabel = document.getElementById("generateLabel");
 
 let qrCodeData;
+let isGenerating = false;
 
-
+// Manage the loading UI in one place.
+function setLoading(loading) {
+    isGenerating = loading;
+    generateButton.disabled = loading;
+    generateButton.setAttribute("aria-busy", String(loading));
+    buttonSpinner.classList.toggle("hidden", !loading);
+    generateLabel.textContent = loading ? "Generating..." : "Generate QR Code";
+    qrLoader.classList.toggle("hidden", !loading);
+    qrContainer.classList.toggle("hidden", loading);
+    qrContainer.classList.toggle("flex", !loading);
+    downloadButton.disabled = loading || !qrCodeData;
+}
 
 // GENERATE QR CODE
-
 generateButton.addEventListener("click", async () => {
+    if (isGenerating) return;
 
     const text = input.value;
 
-
-    // Frontend Validation
-
     if (text.trim() === "") {
-
+        errorMessage.textContent = "Please enter some text or URL";
         errorMessage.classList.remove("hidden");
-
         return;
-
     }
 
-
-    // Hide error
     errorMessage.classList.add("hidden");
+    qrCodeData = undefined;
+    qrContainer.innerHTML = "";
+    setLoading(true);
 
+    // Prevent an unresponsive server from leaving the UI loading indefinitely.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
 
     try {
-
-        // Send request to backend
-
-        const response = await fetch(
-            `${API_URL}/generateQR`,
-            {
-
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    content: text
-                })
-
-            }
-        );
-
-
-        // Convert response to JSON
+        const response = await fetch(`${API_URL}/generateQR`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: text }),
+            signal: controller.signal
+        });
 
         const result = await response.json();
 
-
-        
-        // Backend validation/error
-
         if (!response.ok) {
-
-            errorMessage.textContent =
-                result.message || "Something went wrong";
-
+            errorMessage.textContent = result.message || "Something went wrong";
             errorMessage.classList.remove("hidden");
-
             return;
-
         }
 
+        if (typeof result.qrcode !== "string" || !result.qrcode) {
+            throw new Error("Invalid QR code response");
+        }
 
-        // Store QR image data
-
-        qrCodeData = result.qrcode;
-
-
-        // Create QR image
-
-        const qrImage =
-            document.createElement("img");
-
-
+        const qrImage = document.createElement("img");
         qrImage.src = result.qrcode;
-
         qrImage.alt = "Generated QR Code";
-
-        qrImage.className =
-            "w-48 h-48 rounded-xl shadow-md";
-
-
-        // Display QR
-
-        qrContainer.innerHTML = "";
+        qrImage.className = "w-48 h-48 rounded-xl shadow-md";
 
         qrContainer.appendChild(qrImage);
-
-
-        // Enable download button
-
-        downloadButton.disabled = false;
-
-
+        qrCodeData = result.qrcode;
     } catch (error) {
-
         console.error(error);
-
-        errorMessage.textContent =
-            "Unable to connect to the server.";
-
+        errorMessage.textContent = error.name === "AbortError"
+            ? "Request timed out. Please try again."
+            : "Unable to generate the QR code. Please try again.";
         errorMessage.classList.remove("hidden");
-
+    } finally {
+        clearTimeout(timeout);
+        setLoading(false);
     }
-
 });
-
-
 
 // DOWNLOAD QR CODE
-
 downloadButton.addEventListener("click", () => {
+    if (isGenerating || !qrCodeData) return;
 
-    if (!qrCodeData) {
-        return;
-    }
-
-
-    const link =
-        document.createElement("a");
-
-
+    const link = document.createElement("a");
     link.href = qrCodeData;
-
     link.download = "qr-code.png";
-
-
     link.click();
-
 });
 
-
-
 // HIDE ERROR WHEN USER STARTS TYPING
-
 input.addEventListener("input", () => {
-
     if (input.value.trim() !== "") {
-
         errorMessage.classList.add("hidden");
-
     }
-
 });
